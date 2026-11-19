@@ -128,6 +128,9 @@ struct StoreSettingsViewModel {
     bool region_commit_pending = false;
     std::string status;
     bool status_is_error = false;
+    bool install_warning_enabled = true;
+    bool root_auth_prompt_enabled = true;
+    bool auto_refresh_enabled = true;
 };
 
 struct RegistryEditorViewModel {

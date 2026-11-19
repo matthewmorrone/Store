@@ -620,7 +620,7 @@ void StoreSettingsPage::render(const PageRenderContext &context,
     lv_obj_t *root = screen();
     box(root, 0, 20, 320, 150, 0x0D1117, 0x0D1117, 0);
     box(root, 0, 20, 320, 22, 0x1F6FEB, 0x1F6FEB, 0);
-    label(root, "Registry Settings", 8, 24, 220, 18, store_font("", 14), 0xFFFFFF);
+    label(root, "Store Settings", 8, 24, 220, 18, store_font("", 14), 0xFFFFFF);
     label(root, "Esc Back", 250, 25, 64, 18, store_font("", 12), 0xAECBFA);
     const bool region_focused = model.focus == 0;
     label(root, "Region", 24, 46, 48, 18, store_font("", 12),
@@ -630,38 +630,46 @@ void StoreSettingsPage::render(const PageRenderContext &context,
     radio_option(root, 234, 46, "CN", model.region_code == "CN", region_focused);
     if (!model.has_entry) {
         label(root, model.loading ? "Loading registries..." : "No registries configured.",
-              24, 82, 272, 36, store_font("", 12), 0xB8B8B8, LV_LABEL_LONG_WRAP);
+              24, 78, 272, 30, store_font("", 12), 0xB8B8B8, LV_LABEL_LONG_WRAP);
     } else {
         const auto &entry = model.entry;
         const std::string source = model.region_code == "auto"
             ? "Source (" + model.active_region + ")" : "Source";
-        label(root, source, 24, 68, 210, 18, store_font(source, 12),
+        label(root, source, 24, 66, 210, 16, store_font(source, 11),
               model.focus == 1 ? 0xCCCC33 : 0x58A6FF, LV_LABEL_LONG_DOT);
         center_label(root, std::to_string(model.selected_index + 1) + "/" +
-                     std::to_string(model.entry_count), 248, 68, 48, 18,
-                     store_font("", 12), 0x8B949E, LV_LABEL_LONG_DOT);
+                     std::to_string(model.entry_count), 248, 66, 48, 16,
+                     store_font("", 11), 0x8B949E, LV_LABEL_LONG_DOT);
         const uint32_t nav = model.focus == 1 ? 0xFF6A3D : 0x6E7681;
         label(root, "<", 6, 85, 16, 22, store_font("", 20), nav);
         label(root, ">", 302, 85, 16, 22, store_font("", 20), nav);
-        horizontal_label(root, entry.name, 24, 86, 194, 20,
-                         store_font(entry.name, 14), source_marquee_, entry.url + entry.name);
-        lv_obj_t *count = label(root, entry.count + " apps", 224, 87, 72, 18,
-                               store_font("", 12), 0xCCCC33, LV_LABEL_LONG_DOT);
+        horizontal_label(root, entry.name, 24, 82, 194, 17,
+                         store_font(entry.name, 12), source_marquee_, entry.url + entry.name);
+        lv_obj_t *count = label(root, entry.count + " apps", 224, 82, 72, 16,
+                               store_font("", 11), 0xCCCC33, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_align(count, LV_TEXT_ALIGN_RIGHT, 0);
-        label(root, "URL", 24, 111, 32, 18, store_font("", 12), 0x58A6FF);
-        box(root, 60, 108, 236, 24, 0x111923, 0x2A3A46, 1, 2);
+        label(root, "URL", 24, 103, 32, 17, store_font("", 11), 0x58A6FF);
+        box(root, 60, 101, 236, 20, 0x111923, 0x2A3A46, 1, 2);
         const std::string url = entry.builtin ? model.registry_url : entry.url;
-        horizontal_label(root, url, 66, 112, 224, 18,
-                         store_font(url, 12), url_marquee_, url);
+        horizontal_label(root, url, 66, 103, 224, 16,
+                         store_font(url, 10), url_marquee_, url);
     }
-    if (!model.status.empty()) {
-        // Keep the full status readable without taking space from the action row.
-        lv_obj_t *status = label(root, model.status, 10, 134, 300, 17,
-                                store_font(model.status, 12),
-                                model.status_is_error ? 0xF85149 : 0xCCCC33,
-                                LV_LABEL_LONG_SCROLL_CIRCULAR);
-        lv_obj_set_style_anim_duration(status, 8000, LV_PART_MAIN | LV_STATE_DEFAULT);
-    }
+    const uint32_t warning_color = model.focus == 2 ? 0xCCCC33 : 0xB8B8B8;
+    const uint32_t auth_color = model.focus == 3 ? 0xCCCC33 : 0xB8B8B8;
+    const uint32_t refresh_color = model.focus == 4 ? 0xCCCC33 : 0xB8B8B8;
+    label(root, "Install warning", 18, 117, 190, 12, store_font("", 9), warning_color);
+    label(root, model.install_warning_enabled ? "ON" : "OFF", 264, 117, 38, 12,
+          store_font("", 10), model.install_warning_enabled ? 0x64D98B : 0xF85149);
+    label(root, "Root auth prompt", 18, 129, 190, 12, store_font("", 9), auth_color);
+    label(root, model.root_auth_prompt_enabled ? "ON" : "OFF", 264, 129, 38, 12,
+          store_font("", 10), model.root_auth_prompt_enabled ? 0x64D98B : 0xF85149);
+    label(root, "Auto refresh on open", 18, 141, 190, 12, store_font("", 9), refresh_color);
+    label(root, model.auto_refresh_enabled ? "ON" : "OFF", 264, 141, 38, 12,
+          store_font("", 10), model.auto_refresh_enabled ? 0x64D98B : 0xF85149);
+    box(root, 18, 153, 284, 14, model.focus == 5 ? 0x165A9C : 0x18222C,
+        model.focus == 5 ? 0x58A6FF : 0x344250, 1, 2);
+    center_label(root, "Refresh app list", 22, 154, 276, 12,
+                 store_font("", 10), model.focus == 5 ? 0xFFFFFF : 0xAECBFA);
 }
 
 void StoreSettingsPage::render_editor(const PageRenderContext &context,

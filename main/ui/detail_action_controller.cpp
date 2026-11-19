@@ -141,6 +141,10 @@ bool DetailActionController::apply_plan_result(const std::string &action,
     }
     if (rc == 0 && apply_plan(output)) {
         session_.status.value().clear();
+        if (action != "uninstall" && skip_install_warning_ && skip_install_warning_()) {
+            session_.screen = Screen::Confirm;
+            return execute_confirmation(tick_now_ ? tick_now_() : 0);
+        }
         session_.screen = Screen::Confirm;
         return true;
     }

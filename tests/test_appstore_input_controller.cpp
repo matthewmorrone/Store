@@ -132,12 +132,12 @@ int main()
     session.search.submit(session.catalog.apps());
     assert(session.search.results_active());
     input.handle({KEY_F, 0, 'f'}, 141);
-    assert(session.search.input() == "firef");
-    assert(!session.search.results_active());
+    assert(session.search.input() == "fire");
+    assert(session.search.results_active());
     session.search.submit(session.catalog.apps());
     input.handle({KEY_X, 0, 'x'}, 142);
-    assert(session.search.input() == "firefx");
-    assert(!session.search.results_active());
+    assert(session.search.input() == "fire");
+    assert(session.search.results_active());
     session.search.input() = "fire";
     session.search.submit(session.catalog.apps());
     assert(session.search.results_active() && session.search.selected_index() == 0);

@@ -13,6 +13,7 @@ namespace appstore_ui {
 void SearchState::reset()
 {
     input_.clear();
+    input_active_ = true;
     message_ = "Search by app name, author, category, or code.";
     clear_results();
 }
@@ -56,6 +57,7 @@ std::optional<int> SearchState::submit(const std::vector<appstore::StoreApp> &ap
         return result;
     }
     results_active_ = true;
+    input_active_ = false;
     message_ = std::to_string(results_.size()) + " apps found. Select one.";
     return std::nullopt;
 }
@@ -79,6 +81,7 @@ void SearchState::move_selection(int delta)
 
 void SearchState::input_changed()
 {
+    input_active_ = true;
     clear_results();
     message_ = "Enter searches matching apps.";
 }

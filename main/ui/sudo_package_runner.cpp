@@ -5,6 +5,7 @@
  */
 
 #include "sudo_package_runner.hpp"
+#include "install_preferences.hpp"
 
 #include "lvgl/lvgl.h"
 
@@ -37,7 +38,9 @@ void SudoPackageRunner::complete(cp0_sudo_result_t result, int exit_code)
         return;
     }
     if (result == CP0_SUDO_RESULT_AUTH_FAILED)
-        job_.append_output("ERROR\tSudo authentication failed after 3 attempts\n");
+        job_.append_output(root_auth_prompt_enabled()
+            ? "ERROR\tSudo authentication failed after 3 attempts\n"
+            : "ERROR\tPasswordless sudo is unavailable; enable the root auth prompt or configure sudo access.\n");
     else if (result == CP0_SUDO_RESULT_CANCELLED)
         job_.append_output("ERROR\tPackage operation cancelled\n");
     else if (result == CP0_SUDO_RESULT_TIMED_OUT)
@@ -57,7 +60,8 @@ bool SudoPackageRunner::start(const std::string &backend_executable)
     argv.push_back(nullptr);
     const int rc = cp0_sudo_run_argv_async_ex(
         argv.data(), CP0_SUDO_CALLBACK_LVGL, output_callback, complete_callback, this,
-        60 * 1000, 15 * 60 * 1000, &job_.sudo_request_id);
+        root_auth_prompt_enabled() ? 60 * 1000 : -1,
+        15 * 60 * 1000, &job_.sudo_request_id);
     if (rc != 0) {
         job_.append_output("ERROR\tUnable to start sudo request\n");
         job_.set_completion(rc, true);
@@ -65,7 +69,8 @@ bool SudoPackageRunner::start(const std::string &backend_executable)
     }
     job_.phase = PackageJobPhase::Sudo;
     job_.detail = job_.repairing ? "Waiting to repair package manager" :
-        "Waiting for sudo authentication";
+        (root_auth_prompt_enabled() ? "Waiting for sudo authentication" :
+         "Checking passwordless sudo access");
     return true;
 }
 

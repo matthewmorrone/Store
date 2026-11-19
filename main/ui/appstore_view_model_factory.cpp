@@ -5,6 +5,7 @@
  */
 
 #include "appstore_view_model_factory.hpp"
+#include "install_preferences.hpp"
 
 #include "detail_action_controller.hpp"
 
@@ -185,6 +186,9 @@ StoreSettingsViewModel AppStoreViewModelFactory::settings(bool operation_running
     model.active_region = session_.registry.active_region();
     model.registry_url = session_.registry.registry_url();
     model.focus = session_.registry.page_focus();
+    model.install_warning_enabled = install_warning_enabled();
+    model.root_auth_prompt_enabled = root_auth_prompt_enabled();
+    model.auto_refresh_enabled = auto_refresh_enabled();
     model.loading = session_.registry_loading;
     model.selected_index = session_.registry.selected_index();
     model.entry_count = static_cast<int>(session_.registry.entries().size());

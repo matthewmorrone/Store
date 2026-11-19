@@ -22,9 +22,10 @@
 
 namespace appstore_ui {
 
-constexpr cp0_keyboard_input_context_t appstore_input_context(Screen screen)
+constexpr cp0_keyboard_input_context_t appstore_input_context(Screen screen,
+                                                               bool search_input_active = true)
 {
-    return screen == Screen::Search || screen == Screen::ShareCode ||
+    return (screen == Screen::Search && search_input_active) || screen == Screen::ShareCode ||
                    screen == Screen::RegistryEdit
                ? KBD_INPUT_CONTEXT_TEXT
                : KBD_INPUT_CONTEXT_NAVIGATION;

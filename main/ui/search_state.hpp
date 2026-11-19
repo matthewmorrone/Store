@@ -33,6 +33,8 @@ public:
     int selected_index() const { return selected_index_; }
     int &selected_index() { return selected_index_; }
     bool results_active() const { return results_active_; }
+    bool input_active() const { return input_active_; }
+    void set_input_active(bool active) { input_active_ = active; }
 
 private:
     std::string input_;
@@ -40,6 +42,7 @@ private:
     std::vector<int> results_;
     int selected_index_ = 0;
     bool results_active_ = false;
+    bool input_active_ = true;
 };
 
 } // namespace appstore_ui

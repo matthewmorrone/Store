@@ -9,6 +9,7 @@
 #include "appstore_client.hpp"
 #include "input_keys.h"
 #include "startup_network_flow.hpp"
+#include "install_preferences.hpp"
 
 #include <utility>
 
@@ -201,27 +202,51 @@ void AppStoreInputController::handle(const AppStoreKeyEvent &key, uint32_t now)
             if (matches(key, 'b', KEY_B)) {
                 if (actions_.navigate_back) actions_.navigate_back();
             }
-            else if (key.code == KEY_UP || key.code == KEY_DOWN)
-                session_.registry.page_focus() = 1 - session_.registry.page_focus();
-            else if (matches(key, '5', KEY_5) || matches(key, 'e', KEY_E) ||
-                       (key.code == KEY_ENTER && session_.registry.page_focus() == 1)) {
+            else if (key.code == KEY_UP || key.code == KEY_DOWN) {
+                int focus = session_.registry.page_focus();
+                session_.registry.page_focus() = (focus + (key.code == KEY_UP ? 5 : 1)) % 6;
+            } else if (session_.registry.page_focus() == 1 &&
+                       (matches(key, '5', KEY_5) || matches(key, 'e', KEY_E) ||
+                        key.code == KEY_ENTER)) {
                 const auto *entry = session_.registry.selected_entry();
                 if (entry && !entry->builtin) registry_.edit_selected();
-            } else if (matches(key, '7', KEY_7) || matches(key, 'd', KEY_D)) {
+            } else if (session_.registry.page_focus() == 1 &&
+                       (matches(key, '7', KEY_7) || matches(key, 'd', KEY_D))) {
                 const auto *entry = session_.registry.selected_entry();
                 if (entry && !entry->builtin) registry_.delete_selected();
-            } else if (matches(key, '8', KEY_8) || matches(key, 'r', KEY_R)) {
+            } else if ((matches(key, '8', KEY_8) || matches(key, 'r', KEY_R)) &&
+                       session_.registry.page_focus() != 5) {
                 sync_.start(true, now);
             } else if (key.code == KEY_LEFT || key.code == KEY_Z || key.ch == 'z' || key.ch == '<') {
                 if (session_.registry.page_focus() == 0)
                     registry_.select_region(registry_.adjacent_region(-1), now);
-                else
+                else if (session_.registry.page_focus() == 1)
                     session_.registry.select_adjacent_entry(-1);
+                else if (session_.registry.page_focus() >= 2 && session_.registry.page_focus() <= 4) {
+                    const int focus = session_.registry.page_focus();
+                    const char *name = focus == 2 ? "install-warning" : focus == 3 ? "root-auth-prompt" : "auto-refresh";
+                    const bool current = focus == 2 ? install_warning_enabled() : focus == 3 ? root_auth_prompt_enabled() : auto_refresh_enabled();
+                    set_install_preference(name, !current);
+                }
             } else if (key.code == KEY_RIGHT || key.code == KEY_C || key.ch == 'c' || key.ch == '>') {
                 if (session_.registry.page_focus() == 0)
                     registry_.select_region(registry_.adjacent_region(1), now);
-                else
+                else if (session_.registry.page_focus() == 1)
                     session_.registry.select_adjacent_entry(1);
+                else if (session_.registry.page_focus() >= 2 && session_.registry.page_focus() <= 4) {
+                    const int focus = session_.registry.page_focus();
+                    const char *name = focus == 2 ? "install-warning" : focus == 3 ? "root-auth-prompt" : "auto-refresh";
+                    const bool current = focus == 2 ? install_warning_enabled() : focus == 3 ? root_auth_prompt_enabled() : auto_refresh_enabled();
+                    set_install_preference(name, !current);
+                }
+            } else if (key.code == KEY_ENTER && session_.registry.page_focus() == 5) {
+                sync_.start(true, now);
+            } else if (key.code == KEY_ENTER &&
+                       (session_.registry.page_focus() >= 2 && session_.registry.page_focus() <= 4)) {
+                const int focus = session_.registry.page_focus();
+                const char *name = focus == 2 ? "install-warning" : focus == 3 ? "root-auth-prompt" : "auto-refresh";
+                const bool current = focus == 2 ? install_warning_enabled() : focus == 3 ? root_auth_prompt_enabled() : auto_refresh_enabled();
+                set_install_preference(name, !current);
             }
             break;
         case Screen::RegistryEdit: {
@@ -258,17 +283,25 @@ void AppStoreInputController::handle(const AppStoreKeyEvent &key, uint32_t now)
                 share_code_.append(key.ch, now);
             break;
         case Screen::Search:
-            if (session_.search.results_active() && !session_.search.results().empty() &&
-                key.code == KEY_UP)
-                session_.search.move_selection(-1);
-            else if (session_.search.results_active() && !session_.search.results().empty() &&
-                     key.code == KEY_DOWN)
-                session_.search.move_selection(1);
-            else if (key.code == KEY_BACKSPACE && !session_.search.input().empty()) {
+            if (!session_.search.input_active() && session_.search.results_active()) {
+                if ((key.code == KEY_UP || key.code == KEY_F || key.ch == 'f') &&
+                    !session_.search.results().empty())
+                    session_.search.move_selection(-1);
+                else if ((key.code == KEY_DOWN || key.code == KEY_X || key.ch == 'x') &&
+                         !session_.search.results().empty())
+                    session_.search.move_selection(1);
+                else if (key.code == KEY_ENTER)
+                    catalog_.open_selected_search_result();
+                else if (key.code == KEY_BACKSPACE) {
+                    session_.search.set_input_active(true);
+                    if (!session_.search.input().empty()) session_.search.input().pop_back();
+                    session_.search.input_changed();
+                }
+            } else if (key.code == KEY_BACKSPACE && !session_.search.input().empty()) {
                 session_.search.input().pop_back();
                 session_.search.input_changed();
             } else if (key.code == KEY_ENTER)
-                catalog_.open_selected_search_result();
+                catalog_.submit_search();
             else if (key.ch >= 32 && key.ch <= 126 && session_.search.input().size() < 64) {
                 session_.search.input().push_back(key.ch);
                 session_.search.input_changed();

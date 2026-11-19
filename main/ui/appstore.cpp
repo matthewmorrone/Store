@@ -13,6 +13,7 @@
 #include "appstore_fonts.hpp"
 #include "appstore_paths.hpp"
 #include "appstore_system_status_provider.hpp"
+#include "install_preferences.hpp"
 #include "input_keys.h"
 #include "cp0_lvgl_app.h"
 #include "cp0_lvgl_app_runner.hpp"
@@ -197,7 +198,8 @@ void AppStoreApp::draw_system_bar()
 
 void AppStoreApp::render_current_screen()
 {
-    input_context_scope_.update(appstore_input_context(g_runtime.session.screen));
+    input_context_scope_.update(appstore_input_context(
+        g_runtime.session.screen, g_runtime.session.search.input_active()));
     activate(g_runtime.session.screen);
     if (g_runtime.session.screen == Screen::Detail) detail_actions_.ensure_screenshots();
     presenter_.render(g_runtime.session.screen, registry_actions_.operation_running());
@@ -496,8 +498,6 @@ AppStoreApp::AppStoreApp()
                app_tracef("ui_init argv0=%s app_dir=%s backend=%s",
                           argv && argv[0] ? argv[0] : "-", runtime_.session.app_dir.c_str(),
                           backend_executable_path().c_str());
-               if (!clear_cached_catalog())
-                   app_tracef("registry cache clear failed");
                init_runtime_fonts(runtime_.session.app_dir);
                build_ui();
            },
@@ -517,7 +517,15 @@ AppStoreApp::AppStoreApp()
                timers_.start(250, kJobPollIntervalMs, 50, kSyncAnimRefreshMs);
            },
            [this]() { request_coordinator_.request_summary(); },
-           [this]() { sync_actions_.start(false, lv_tick_get()); },
+           [this]() {
+               if (auto_refresh_enabled()) {
+                   sync_actions_.start(false, lv_tick_get());
+               } else {
+                   runtime_.session.sync.startup_active = false;
+                   runtime_.session.screen = Screen::Home;
+                   render_current_screen();
+               }
+           },
            [this]() { timers_.stop(); },
            [this]() { low_battery_overlay_.destroy(); },
            []() { g_runtime.system_status.low_battery.reset(); },
@@ -534,6 +542,8 @@ AppStoreApp::AppStoreApp()
     detail_actions_.set_screenshot_starter([this](const std::string &app_id) {
         return runtime_.task_service.start_screenshots(app_id) == TaskStartResult::Started;
     });
+    detail_actions_.set_install_behavior(
+        []() { return !install_warning_enabled(); }, []() { return lv_tick_get(); });
     bind_page(*this);
     bind_page(catalog_page_);
     bind_page(detail_page_);

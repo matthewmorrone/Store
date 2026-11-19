@@ -22,12 +22,19 @@ public:
     using PlanStarter = std::function<void(const std::string &, const std::string &)>;
     using PlanRunning = std::function<bool()>;
     using ScreenshotStarter = std::function<bool(const std::string &)>;
+    using SkipInstallWarning = std::function<bool()>;
+    using TickNow = std::function<uint32_t()>;
 
     DetailActionController(AppStoreSessionState &session, PackageJobState &package_job,
                            PlanStarter start_plan, PlanRunning plan_running);
     void set_screenshot_starter(ScreenshotStarter starter)
     {
         start_screenshots_ = std::move(starter);
+    }
+    void set_install_behavior(SkipInstallWarning skip_warning, TickNow tick_now)
+    {
+        skip_install_warning_ = std::move(skip_warning);
+        tick_now_ = std::move(tick_now);
     }
 
     void install(appstore::StoreApp *app);
@@ -53,6 +60,8 @@ private:
     PlanStarter start_plan_;
     PlanRunning plan_running_;
     ScreenshotStarter start_screenshots_;
+    SkipInstallWarning skip_install_warning_;
+    TickNow tick_now_;
 };
 
 } // namespace appstore_ui
