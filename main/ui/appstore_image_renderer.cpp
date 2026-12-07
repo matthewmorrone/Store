@@ -46,12 +46,12 @@ bool AppStoreImageRenderer::draw_packaged(lv_obj_t *root, const std::string &nam
 }
 
 bool AppStoreImageRenderer::draw_app_icon(lv_obj_t *root, const std::string &app_dir,
-                                          const appstore::StoreApp &app)
+                                          const appstore::StoreApp &app, int x, int y, int size)
 {
 #if LV_USE_LODEPNG && LV_USE_FS_POSIX
     const std::string path = icon_file_path(app_dir, app);
     if (path.empty()) return false;
-    constexpr int x = 39, y = 65, width = 60, height = 60;
+    const int width = size, height = size;
     lv_obj_t *clip = lv_obj_create(root);
     lv_obj_remove_style_all(clip);
     lv_obj_set_pos(clip, x, y);
@@ -59,7 +59,7 @@ bool AppStoreImageRenderer::draw_app_icon(lv_obj_t *root, const std::string &app
     lv_obj_clear_flag(clip, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_opa(clip, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(clip, 0, 0);
-    lv_obj_set_style_radius(clip, 10, 0);
+    lv_obj_set_style_radius(clip, std::min(10, size / 5), 0);
     lv_obj_set_style_clip_corner(clip, true, 0);
     lv_obj_set_style_pad_all(clip, 0, 0);
     lv_obj_t *icon = lv_image_create(clip);
@@ -75,7 +75,7 @@ bool AppStoreImageRenderer::draw_app_icon(lv_obj_t *root, const std::string &app
     lv_obj_set_pos(icon, (width - image_width) / 2, (height - image_height) / 2);
     return true;
 #else
-    (void)root; (void)app_dir; (void)app;
+    (void)root; (void)app_dir; (void)app; (void)x; (void)y; (void)size;
     return false;
 #endif
 }

@@ -32,7 +32,7 @@ private:
     PageRenderContext context(AppStoreUiPage &page);
     void prepare(AppStoreUiPage &page);
     void draw_category_selector(lv_obj_t *root);
-    void draw_home_icon_panel(lv_obj_t *root, const appstore::StoreApp *app);
+    void draw_catalog_list(lv_obj_t *root);
     bool draw_detail_background(lv_obj_t *root, const appstore::StoreApp &app);
 
     AppStoreSessionState &session_;

@@ -9,6 +9,8 @@
 
 #include <stdint.h>
 #include "appstore_app.hpp"
+#include "lvgl/src/misc/cache/instance/lv_image_cache.h"
+#include "lvgl/src/misc/cache/instance/lv_image_header_cache.h"
 #include "appstore_client.hpp"
 #include "appstore_fonts.hpp"
 #include "appstore_paths.hpp"
@@ -498,6 +500,8 @@ AppStoreApp::AppStoreApp()
                app_tracef("ui_init argv0=%s app_dir=%s backend=%s",
                           argv && argv[0] ? argv[0] : "-", runtime_.session.app_dir.c_str(),
                           backend_executable_path().c_str());
+               lv_image_cache_resize(8u * 1024u * 1024u, true);
+               lv_image_header_cache_resize(64, true);
                init_runtime_fonts(runtime_.session.app_dir);
                build_ui();
            },
@@ -506,7 +510,8 @@ AppStoreApp::AppStoreApp()
                status_controller_.refresh(true, lv_tick_get(), kTopStatusRefreshMs);
            },
            [this]() {
-               sync_actions_.initialize_startup(runtime_.session.registry.registry_url());
+               sync_actions_.initialize_startup(runtime_.session.registry.registry_url(),
+                                                auto_refresh_enabled());
            },
            [this]() { render_current_screen(); },
            [this]() {
@@ -595,7 +600,7 @@ void AppStoreApp::bind_page(appstore_ui::AppStoreUiPage &page)
 
 void AppStoreApp::set_active_page(appstore_ui::AppStoreUiPage &page)
 {
-    if (active_page_ == &page) return;
+    if (active_page_ == &page && lv_screen_active() == page.screen()) return;
     active_page_ = &page;
     page.activate();
 }
@@ -632,6 +637,9 @@ int run_appstore_app(int argc, char **argv)
     g_runtime.exit.reset();
     appstore_ui::AppStoreApp::set_arguments(argc, argv);
     Cp0LvglAppHooks hooks;
+    hooks.after_page_init = [](AppPageRoot &root) {
+        static_cast<appstore_ui::AppStoreApp &>(root).render_current_screen();
+    };
     hooks.should_quit = []() { return ui_should_quit(); };
     return cp0_lvgl_run_app<appstore_ui::AppStoreApp>(std::move(hooks));
 }

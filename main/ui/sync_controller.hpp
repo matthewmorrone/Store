@@ -31,7 +31,7 @@ public:
     SyncController(AppStoreSessionState &session, AppStoreTaskService &tasks,
                    Dependencies dependencies);
 
-    void initialize_startup(const std::string &registry_url);
+    void initialize_startup(const std::string &registry_url, bool auto_refresh = true);
     void start(bool refresh_registries_after, uint32_t now);
     void poll(uint32_t now, uint32_t animation_interval_ms);
     bool running() { return tasks_.sync_running(); }

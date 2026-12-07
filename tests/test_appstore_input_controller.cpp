@@ -11,6 +11,8 @@
 
 #include <cassert>
 #include <iostream>
+#include "install_preferences.hpp"
+#include <filesystem>
 
 namespace appstore {
 
@@ -179,6 +181,29 @@ int main()
         {"https://example.invalid/registry.json", "Example", "ok", "1",
          "now", "", "global", true, false});
     session.registry.apply(registry_data);
+    char preference_home[] = "/tmp/appstore-preferences.XXXXXX";
+    assert(mkdtemp(preference_home));
+    const std::string previous_home = getenv("HOME") ? getenv("HOME") : "";
+    setenv("HOME", preference_home, 1);
+    session.screen = Screen::Registry;
+    session.registry.page_focus() = 1;
+    input.handle({KEY_X, 0, 'x'}, 163);
+    assert(session.registry.page_focus() == 2);
+    input.handle({KEY_X, 0, 'x'}, 164);
+    input.handle({KEY_X, 0, 'x'}, 165);
+    assert(session.registry.page_focus() == 4);
+    assert(auto_refresh_enabled());
+    input.handle({KEY_ENTER}, 166);
+    assert(!auto_refresh_enabled());
+    input.handle({KEY_ENTER, 0, 0, false, true}, 167);
+    assert(!auto_refresh_enabled());
+    input.handle({KEY_F, 0, 'f'}, 168);
+    assert(session.registry.page_focus() == 3);
+    input.handle({KEY_TAB}, 169);
+    assert(session.registry.page_focus() == 4);
+    std::filesystem::remove_all(preference_home);
+    setenv("HOME", previous_home.c_str(), 1);
+    session.registry.page_focus() = 1;
     session.screen = Screen::Registry;
     input.handle({KEY_5}, 170);
     assert(session.screen == Screen::RegistryEdit);

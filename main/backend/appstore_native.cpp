@@ -708,18 +708,140 @@ std::string locale()
     return "en";
 }
 
-std::string localized(const json &app, const std::string &name)
+std::string localized_field(const json &app, const std::string &name, const std::string &lang)
 {
     for (const char *container : {"i18n", "locales"}) {
-        if (!app.contains(container) || !app[container].is_object()) continue;
-        for (const auto &lang : {locale(), std::string("en"), std::string("zh-CN")}) {
-            if (app[container].contains(lang) && app[container][lang].is_object()) {
-                std::string value = app[container][lang].value(name, "");
-                if (!value.empty()) return value;
+        const auto translations = app.find(container);
+        if (translations == app.end() || !translations->is_object()) continue;
+        const auto fields = translations->find(lang);
+        if (fields == translations->end() || !fields->is_object()) continue;
+        const std::string value = fields->value(name, "");
+        if (!value.empty()) return value;
+    }
+    return {};
+}
+
+std::string localized(const json &app, const std::string &name)
+{
+    const auto language = locale();
+    auto value = localized_field(app, name, language);
+    if (value.empty() && language != "en") value = localized_field(app, name, "en");
+    if (value.empty()) value = app.value(name, "");
+    if (value.empty()) value = localized_field(app, name, "zh-CN");
+    return value;
+}
+
+bool needs_chinese_translation(const std::string &text)
+{
+    unsigned han = 0;
+    unsigned latin = 0;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const auto first = static_cast<unsigned char>(text[i]);
+        if ((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')) ++latin;
+        if (first < 0xe3 || first > 0xe9 || i + 2 >= text.size()) continue;
+        const auto second = static_cast<unsigned char>(text[i + 1]);
+        const auto third = static_cast<unsigned char>(text[i + 2]);
+        const unsigned codepoint = ((first & 15u) << 12) | ((second & 63u) << 6) | (third & 63u);
+        if (codepoint >= 0x3400 && codepoint <= 0x9fff) ++han;
+        i += 2;
+    }
+    return han >= 2 && han * 4 >= latin;
+}
+
+fs::path description_translation_cache(const std::string &source, bool chunk = false)
+{
+    return state_dir() / "description-translations" / ((chunk ? "chunk-" : "") + sha1_text(source) + ".json");
+}
+
+std::string cached_description_translation(const std::string &source, bool chunk = false)
+{
+    const auto cached = read_json(description_translation_cache(source, chunk));
+    return cached.is_string() ? cached.get<std::string>() : std::string{};
+}
+
+std::string translate_description_chunk(const std::string &source)
+{
+    const auto response = capture({"curl", "-fsS", "--max-time", "4", "--get",
+        "--data-urlencode", "q=" + source, "--data-urlencode", "langpair=zh-CN|en",
+        "https://api.mymemory.translated.net/get"}, 32 * 1024);
+    if (response.first != 0) return {};
+    const auto payload = json::parse(response.second, nullptr, false);
+    if (!payload.is_object() || payload.value("responseStatus", 0) != 200) return {};
+    const auto data = payload.find("responseData");
+    if (data == payload.end() || !data->is_object()) return {};
+    auto result = data->value("translatedText", "");
+    if (result == source || needs_chinese_translation(result)) return {};
+    return result;
+}
+
+void refresh_description_translations(const json &apps)
+{
+    if (locale() != "en") return;
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(18);
+    unsigned requests = 0;
+    for (const auto &app : apps) {
+        if (g_sync_cancel || requests >= 12 || std::chrono::steady_clock::now() >= deadline) return;
+        const auto registry = app.value("_registry_url", "");
+        if (app.value("_registry_status", "") != "ok" ||
+            (registry != kDefaultUrl && registry != kCnUrl)) continue;
+        if (app.value("review", json::object()).value("status", "") != "approved") continue;
+
+        for (const char *field_name : {"summary", "description"}) {
+            if (!localized_field(app, field_name, "en").empty()) continue;
+            const auto source = localized(app, field_name);
+            if (!needs_chinese_translation(source) || source.size() > 12000 ||
+                !cached_description_translation(source).empty()) continue;
+
+            std::istringstream lines(source);
+            std::string english;
+            std::string line;
+            bool complete = true;
+            while (std::getline(lines, line)) {
+                if (!english.empty()) english += '\n';
+                if (!needs_chinese_translation(line)) {
+                    english += line;
+                    continue;
+                }
+
+                for (size_t start = 0; start < line.size();) {
+                    size_t end = std::min(start + 480, line.size());
+                    while (end < line.size() && (static_cast<unsigned char>(line[end]) & 0xc0) == 0x80)
+                        --end;
+                    const auto chunk = line.substr(start, end - start);
+                    auto translated = cached_description_translation(chunk, true);
+                    if (translated.empty()) {
+                    if (g_sync_cancel || requests >= 12 ||
+                        std::chrono::steady_clock::now() >= deadline) return;
+                        ++requests;
+                        translated = translate_description_chunk(chunk);
+                        // Quota exhaustion, timeouts and failed responses are retried on a later refresh.
+                        if (translated.empty()) {
+                            complete = false;
+                            break;
+                        }
+                        write_json(description_translation_cache(chunk, true), translated);
+                    }
+                    if (start != 0) english += ' ';
+                    english += translated;
+                    start = end;
+                }
+                if (!complete) break;
             }
+            if (complete && !english.empty()) write_json(description_translation_cache(source), english);
         }
     }
-    return app.value(name, "");
+}
+
+std::string translated_listing_text(const json &app, const char *field_name)
+{
+    auto text = localized(app, field_name);
+    if (locale() == "en" && localized_field(app, field_name, "en").empty() &&
+        needs_chinese_translation(text)) {
+        const auto translated = cached_description_translation(text);
+        if (!translated.empty()) return translated;
+    }
+    return text;
 }
 
 json merge_apps(const std::vector<json> &records)
@@ -899,6 +1021,13 @@ std::vector<json> sync_all()
         ++index;
         if (g_sync_cancel) break;
     }
+    if (!g_sync_cancel) {
+        try {
+            refresh_description_translations(merge_apps(records));
+        } catch (...) {
+            // A translation or cache failure must never invalidate the catalog refresh.
+        }
+    }
     update_status(false, "", g_sync_cancel ? "Sync cancelled" : "Catalog synced",
                   g_sync_cancel ? -1 : 100, g_sync_cancel ? "cancelled" : "complete");
     return records;
@@ -980,14 +1109,8 @@ struct PackageState {
     bool known = false;
 };
 
-PackageState package_state(const std::string &package)
+PackageState parse_package_state(const std::string &output)
 {
-    if (package.empty()) return {false, "", true};
-    auto [rc, output] = capture({"dpkg-query", "-W", "-f=${db:Status-Abbrev}\t${Version}", package}, 8192);
-    if (rc != 0) {
-        const bool absent = rc == 1 && output.find("no packages found matching") != std::string::npos;
-        return {false, "", absent};
-    }
     size_t tab = output.find('\t');
     std::string status = tab == std::string::npos ? output : output.substr(0, tab);
     std::string version = tab == std::string::npos ? "" : output.substr(tab + 1);
@@ -1002,15 +1125,52 @@ PackageState package_state(const std::string &package)
     return {installed, version, installed || absent};
 }
 
-PackageState effective_package_state(const std::string &package)
+PackageState package_state(const std::string &package)
 {
-    PackageState state = package_state(package);
-    const json pending = read_json(pending_path());
+    if (package.empty()) return {false, "", true};
+    auto [rc, output] = capture({"dpkg-query", "-W", "-f=${db:Status-Abbrev}\t${Version}", package}, 8192);
+    if (rc != 0) {
+        const bool absent = rc == 1 && output.find("no packages found matching") != std::string::npos;
+        return {false, "", absent};
+    }
+    return parse_package_state(output);
+}
+
+PackageState effective_package_state(const std::string &package, PackageState state,
+                                     const json &pending)
+{
     if (!pending.is_object() || pending.value("package", "") != package)
         return state;
     if (pending.value("helper_completed", false)) return state;
     const bool was_installed = pending.value("previously_installed", false);
     return {was_installed, was_installed ? pending.value("previous_version", "") : "", true};
+}
+
+PackageState effective_package_state(const std::string &package)
+{
+    return effective_package_state(package, package_state(package), read_json(pending_path()));
+}
+
+struct PackageSnapshot {
+    std::map<std::string, PackageState> packages;
+    bool known = false;
+};
+
+PackageSnapshot summary_package_states()
+{
+    auto [rc, output] = capture({"dpkg-query", "-W",
+        "-f=${Package}\t${db:Status-Abbrev}\t${Version}\n"}, 8 * 1024 * 1024);
+    PackageSnapshot snapshot;
+    snapshot.known = rc == 0;
+    if (!snapshot.known) return snapshot;
+    std::istringstream rows(output);
+    std::string row;
+    while (std::getline(rows, row)) {
+        const auto tab = row.find('\t');
+        if (tab == std::string::npos) continue;
+        snapshot.packages[row.substr(0, tab)] = parse_package_state(row.substr(tab + 1));
+    }
+    return snapshot;
 }
 
 bool package_state_unchanged(const json &pending, const PackageState &state)
@@ -1063,6 +1223,35 @@ json find_app(const std::string &wanted)
     return nullptr;
 }
 
+fs::path deb_path(const json &app);
+
+fs::path download_failure_path(const json &app)
+{
+    const auto download = download_meta(app);
+    const auto checksum = download.value("md5", download.value("md5sum", ""));
+    return deb_path(app).string() + "." + sha1_text(checksum).substr(0, 12) + ".failed";
+}
+
+std::string package_flag(const json &app, const json &pending, const json &download)
+{
+    if (!download.value("url", "").empty()) {
+        const auto failure = read_json(download_failure_path(app));
+        if (failure.is_string()) return failure.get<std::string>();
+        std::error_code error;
+        if (fs::is_regular_file(deb_path(app).string() + ".parted", error))
+            return "Download incomplete";
+    }
+    if (pending.is_object() && pending.value("app_id", "") == app_key(app)) {
+        const auto action = pending.value("action", "Package operation");
+        if (action == "install") return "Install pending";
+        if (action == "uninstall") return "Uninstall pending";
+        if (action == "upgrade") return "Upgrade pending";
+        if (action == "reinstall") return "Reinstall pending";
+        return "Package operation pending";
+    }
+    return {};
+}
+
 std::string summary_output()
 {
     std::ostringstream out;
@@ -1081,6 +1270,8 @@ std::string summary_output()
     if (failed) emit(out, "WARN", "Registry unavailable");
     else if (cached) emit(out, "WARN", "Registry offline; using cached catalog");
     const json pending = read_json(pending_path());
+    const auto package_snapshot = summary_package_states();
+    const json installed_cache = installed_records();
     if (pending.is_object() && !pending.empty())
         emit(out, "WARN", "Interrupted " + pending.value("action", std::string("package operation")) +
              " pending; retry it from app details");
@@ -1097,7 +1288,11 @@ std::string summary_output()
             category_text << app_categories[index];
         }
         json download = download_meta(app);
-        auto state = effective_package_state(package_name(app));
+        const std::string package = package_name(app);
+        const auto found = package_snapshot.packages.find(package);
+        const auto state = effective_package_state(package,
+            found != package_snapshot.packages.end() ? found->second :
+                PackageState{false, "", package_snapshot.known}, pending);
         std::vector<std::string> images;
         std::string icon = app.value("_icon_local", "");
         images.push_back(icon); // Keep the icon slot even when only screenshots exist.
@@ -1108,8 +1303,8 @@ std::string summary_output()
         if (app.contains("source") && app["source"].is_object()) source = app["source"].value("repository", "");
         if (source.empty()) source = app.value("source_repo", app.value("repository", app.value("git_url", "")));
         std::string dependencies = dependencies_text(app);
-        const std::string summary = localized(app, "summary");
-        const std::string description = localized(app, "description");
+        const std::string summary = translated_listing_text(app, "summary");
+        const std::string description = translated_listing_text(app, "description");
         const std::string full_description = summary.empty() ? description :
             (description.empty() || description == summary ? summary : summary + "\n" + description);
         const json assets = app.value("assets", json::object());
@@ -1117,11 +1312,12 @@ std::string summary_output()
             ? assets["screenshots"] : app.value("screenshots", json::array()));
         emit(out, "APP", app_key(app), localized(app, "title"), app.value("version", ""),
              app_categories.empty() ? "Other" : app_categories.front(),
-             installed(app) ? "1" : "0", (app.value("featured", false) || review(app) == "approved") ? "1" : "0",
+             (package.empty() ? installed_cache.contains(app_key(app)) : state.installed) ? "1" : "0", (app.value("featured", false) || review(app) == "approved") ? "1" : "0",
              field(download.value("size", json("online"))), full_description,
              author(app), source, image_text.str(), dependencies, app.value("share_code", ""), app.value("_registry_name", ""),
              app.value("updated_at", app.value("published_at", "")), review(app), review(app) == "approved" ? "1" : "0", state.version,
-             category_text.str(), package_name(app), screenshot_refs.size());
+             category_text.str(), package_name(app), screenshot_refs.size(),
+             package_flag(app, pending, download));
     }
     return out.str();
 }
@@ -1195,6 +1391,31 @@ fs::path deb_path(const json &app)
     std::string name = fs::path(url.substr(0, url.find('?'))).filename().string();
     if (name.size() < 4 || name.substr(name.size() - 4) != ".deb") name = sha1_text(url).substr(0, 16) + ".deb";
     return cache_dir() / "downloads" / (sha1_text(url).substr(0, 16) + "-" + name);
+}
+
+void download_verified_package(const json &app, const std::string &url,
+                               const std::string &expected, const fs::path &destination)
+{
+    const fs::path partial = destination.string() + ".parted";
+    const auto failure = download_failure_path(app);
+    try {
+        curl_download(url, partial, true, &g_package_cancel);
+        if (g_package_cancel) throw std::runtime_error("package operation cancelled");
+        if (md5_file(partial) != expected) {
+            fs::remove(partial);
+            throw std::runtime_error("md5 mismatch");
+        }
+        fs::rename(partial, destination);
+    } catch (...) {
+        try {
+            write_json(failure, g_package_cancel ? "Download incomplete" : "Download failed");
+        } catch (...) {
+            // Preserve the original transfer error if its status cannot be saved.
+        }
+        throw;
+    }
+    std::error_code error;
+    fs::remove(failure, error);
 }
 
 std::string desktop_path(const json &app);
@@ -1389,15 +1610,9 @@ std::string prepare_package(const std::string &action, const std::string &id, in
                     if (url.empty() || expected.empty())
                         throw std::runtime_error("pending package download cannot be recovered from registry metadata");
                     const fs::path destination = deb_path(app);
-                    fs::path partial = destination.string() + ".parted";
                     emit(out, "PROGRESS", "download", 0, 0, -1,
                          "Recovering package download");
-                    curl_download(url, partial, true, &g_package_cancel);
-                    if (md5_file(partial) != expected) {
-                        fs::remove(partial);
-                        throw std::runtime_error("recovered package MD5 mismatch");
-                    }
-                    fs::rename(partial, destination);
+                    download_verified_package(app, url, expected, destination);
                     if (deb_field(destination, "Package") != pending.value("package", ""))
                         throw std::runtime_error("recovered Debian package name does not match transaction");
                     pending["deb_path"] = destination.string();
@@ -1454,12 +1669,8 @@ std::string prepare_package(const std::string &action, const std::string &id, in
                 throw std::runtime_error("package download URL or MD5 is missing");
             fs::path destination = deb_path(app);
             if (!fs::exists(destination) || md5_file(destination) != expected) {
-                fs::path partial = destination.string() + ".parted";
                 emit(out, "PROGRESS", "download", 0, 0, -1, "Downloading package");
-                curl_download(url, partial, true, &g_package_cancel);
-                if (g_package_cancel) throw std::runtime_error("package operation cancelled");
-                if (md5_file(partial) != expected) { fs::remove(partial); throw std::runtime_error("md5 mismatch"); }
-                fs::rename(partial, destination);
+                download_verified_package(app, url, expected, destination);
             }
             if (deb_field(destination, "Package") != package) throw std::runtime_error("downloaded deb package name does not match registry metadata");
             pending["deb_path"] = destination.string();

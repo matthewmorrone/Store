@@ -42,6 +42,9 @@ cat > "$test_root/bin/dpkg-query" <<'EOF'
 #!/bin/sh
 set -eu
 if [ "$1" = -L ]; then printf '/usr/bin/demo-package\n'; exit 0; fi
+case "$2" in *'${Package}'*)
+if [ -f "$FAKE_PACKAGE_STATE" ]; then printf 'demo-package\tii \t1.2.0\n'; fi
+exit 0;; esac
 if [ -f "$FAKE_PACKAGE_STATE" ]; then printf 'ii \t1.2.0\n'; exit 0; fi
 printf 'dpkg-query: no packages found matching demo-package\n' >&2
 exit 1

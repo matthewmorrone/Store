@@ -202,9 +202,11 @@ void AppStoreInputController::handle(const AppStoreKeyEvent &key, uint32_t now)
             if (matches(key, 'b', KEY_B)) {
                 if (actions_.navigate_back) actions_.navigate_back();
             }
-            else if (key.code == KEY_UP || key.code == KEY_DOWN) {
+            else if (key.code == KEY_UP || key.code == KEY_F || key.ch == 'f' ||
+                     key.code == KEY_DOWN || key.code == KEY_X || key.ch == 'x' || key.code == KEY_TAB) {
+                const bool up = key.code == KEY_UP || key.code == KEY_F || key.ch == 'f';
                 int focus = session_.registry.page_focus();
-                session_.registry.page_focus() = (focus + (key.code == KEY_UP ? 5 : 1)) % 6;
+                session_.registry.page_focus() = (focus + (up ? 5 : 1)) % 6;
             } else if (session_.registry.page_focus() == 1 &&
                        (matches(key, '5', KEY_5) || matches(key, 'e', KEY_E) ||
                         key.code == KEY_ENTER)) {
@@ -226,7 +228,8 @@ void AppStoreInputController::handle(const AppStoreKeyEvent &key, uint32_t now)
                     const int focus = session_.registry.page_focus();
                     const char *name = focus == 2 ? "install-warning" : focus == 3 ? "root-auth-prompt" : "auto-refresh";
                     const bool current = focus == 2 ? install_warning_enabled() : focus == 3 ? root_auth_prompt_enabled() : auto_refresh_enabled();
-                    set_install_preference(name, !current);
+                    if (!key.repeated && !set_install_preference(name, !current))
+                        session_.status.value() = "Unable to save setting";
                 }
             } else if (key.code == KEY_RIGHT || key.code == KEY_C || key.ch == 'c' || key.ch == '>') {
                 if (session_.registry.page_focus() == 0)
@@ -237,7 +240,8 @@ void AppStoreInputController::handle(const AppStoreKeyEvent &key, uint32_t now)
                     const int focus = session_.registry.page_focus();
                     const char *name = focus == 2 ? "install-warning" : focus == 3 ? "root-auth-prompt" : "auto-refresh";
                     const bool current = focus == 2 ? install_warning_enabled() : focus == 3 ? root_auth_prompt_enabled() : auto_refresh_enabled();
-                    set_install_preference(name, !current);
+                    if (!key.repeated && !set_install_preference(name, !current))
+                        session_.status.value() = "Unable to save setting";
                 }
             } else if (key.code == KEY_ENTER && session_.registry.page_focus() == 5) {
                 sync_.start(true, now);
@@ -246,7 +250,8 @@ void AppStoreInputController::handle(const AppStoreKeyEvent &key, uint32_t now)
                 const int focus = session_.registry.page_focus();
                 const char *name = focus == 2 ? "install-warning" : focus == 3 ? "root-auth-prompt" : "auto-refresh";
                 const bool current = focus == 2 ? install_warning_enabled() : focus == 3 ? root_auth_prompt_enabled() : auto_refresh_enabled();
-                set_install_preference(name, !current);
+                if (!key.repeated && !set_install_preference(name, !current))
+                        session_.status.value() = "Unable to save setting";
             }
             break;
         case Screen::RegistryEdit: {

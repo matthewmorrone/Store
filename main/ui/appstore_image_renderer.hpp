@@ -20,7 +20,7 @@ public:
     void begin_frame();
     bool draw_packaged(lv_obj_t *root, const std::string &name, int x, int y);
     bool draw_app_icon(lv_obj_t *root, const std::string &app_dir,
-                       const appstore::StoreApp &app);
+                       const appstore::StoreApp &app, int x = 39, int y = 65, int size = 60);
     bool draw_screenshot(lv_obj_t *root, const std::string &path);
     bool draw_thumbnail(lv_obj_t *root, const std::string &path, int x, int y);
 

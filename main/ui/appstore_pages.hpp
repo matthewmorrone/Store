@@ -47,13 +47,16 @@ public:
     void render(const PageRenderContext &context,
                 const CatalogDisplayViewModel &model,
                 const std::function<void()> &draw_category,
-                const std::function<void()> &draw_icon,
+                const std::function<void()> &draw_apps,
                 const std::function<void()> &draw_shortcuts);
+    void render_row_description(lv_obj_t *root, const appstore::StoreApp &app,
+                                int x, int y, int width);
     void render_text_entry(const PageRenderContext &context,
                            const TextEntryViewModel &model);
     void render_search(const PageRenderContext &context,
                        const SearchPageViewModel &model);
 private:
+    HorizontalMarquee description_marquee_;
     HorizontalMarquee title_marquee_;
     HorizontalMarquee author_marquee_;
 };

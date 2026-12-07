@@ -65,6 +65,7 @@ struct AppStoreSessionState {
     SearchState search;
     DetailMediaState detail_media;
     bool registry_loading = false;
+    bool catalog_loading = true;
     ErrorDialogState error;
     SyncPresentationState sync;
 };

@@ -22,8 +22,13 @@ SyncController::SyncController(AppStoreSessionState &session, AppStoreTaskServic
 {
 }
 
-void SyncController::initialize_startup(const std::string &registry_url)
+void SyncController::initialize_startup(const std::string &registry_url, bool auto_refresh)
 {
+    if (!auto_refresh) {
+        session_.sync = {};
+        session_.screen = Screen::Home;
+        return;
+    }
     session_.screen = Screen::StartupSync;
     session_.sync.startup_active = true;
     session_.sync.startup_failed = false;
@@ -46,7 +51,10 @@ void SyncController::start(bool refresh_registries_after, uint32_t now)
     session_.sync.visible_until_tick = now;
     session_.status.value() = session_.sync.startup_active
         ? "Checking network..." : "Syncing catalog...";
-    if (started != TaskStartResult::Failed) return;
+    if (started != TaskStartResult::Failed) {
+        session_.catalog_loading = true;
+        return;
+    }
     session_.sync.visible_until_tick = 0;
     session_.status.value() = "Unable to start sync";
     if (session_.sync.startup_active) set_start_failure();

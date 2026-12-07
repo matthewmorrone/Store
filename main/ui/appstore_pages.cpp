@@ -270,7 +270,7 @@ void InitializationProgressPage::render(const PageRenderContext &context,
 void CatalogDisplayPage::render(const PageRenderContext &context,
                                 const CatalogDisplayViewModel &model,
                                 const std::function<void()> &draw_category,
-                                const std::function<void()> &draw_icon,
+                                const std::function<void()> &draw_apps,
                                 const std::function<void()> &draw_shortcuts)
 {
     context.prepare();
@@ -278,29 +278,43 @@ void CatalogDisplayPage::render(const PageRenderContext &context,
     lv_obj_t *root = screen();
     box(root, 0, 20, 320, 150, 0x081010, 0x081010, 0);
     draw_category();
-    draw_icon();
-    label(root, "In category: " + std::to_string(model.show_empty ? 0 : model.selected_index + 1) +
-          "/" + std::to_string(model.app_count), 138, 26, 116, 18,
-          store_font("", 12), 0xFFFFFF, LV_LABEL_LONG_DOT);
-    label(root, "All: " + std::to_string(model.total_count), 256, 26, 64, 18,
-          store_font("", 12), 0xFFFFFF, LV_LABEL_LONG_DOT);
-    if (model.show_empty) {
-        label(root, model.empty_message, 137, 76, 178, 40,
+    if (!model.show_loading) {
+        lv_obj_t *count = label(root, std::to_string(model.show_empty ? 0 : model.selected_index + 1) +
+              "/" + std::to_string(model.app_count), 260, 26, 56, 18,
+              store_font("", 12), 0xC2D5DA, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_align(count, LV_TEXT_ALIGN_RIGHT, 0);
+    }
+    if (model.show_loading) {
+        lv_obj_t *spinner = lv_spinner_create(root);
+        lv_obj_set_pos(spinner, 30, 78);
+        lv_obj_set_size(spinner, 24, 24);
+        lv_spinner_set_anim_params(spinner, 800, 100);
+        lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(spinner, 3, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(spinner, lv_color_hex(0x23404B), LV_PART_MAIN);
+        lv_obj_set_style_arc_color(spinner, lv_color_hex(0x45BCC7), LV_PART_INDICATOR);
+        label(root, "Loading apps...", 68, 80, 230, 24,
+              store_font("", 14), 0xD5E1E5, LV_LABEL_LONG_CLIP);
+    } else if (model.show_empty) {
+        label(root, model.empty_message, 14, 70, 290, 40,
               store_font(model.empty_message, 14), 0xFFFFFF, LV_LABEL_LONG_WRAP);
     } else {
-        horizontal_label(root, model.name, 137, 62, 178, 27,
-                         store_font(model.name, 20, true), title_marquee_, model.name);
-        label(root, model.version, 137, 90, 66, 22,
-              store_font(model.version, 14), 0xFFFFFF, LV_LABEL_LONG_DOT);
-        horizontal_label(root, model.author, 207, 90, 108, 22,
-                         store_font(model.author, 14), author_marquee_, model.name + model.author);
-        label(root, model.size, 137, 110, 68, 22,
-              store_font(model.size, 14), 0xFFFFFF, LV_LABEL_LONG_DOT);
-        label(root, model.updated, 207, 110, 110, 22,
-              store_font(model.updated, 14), 0xFFFFFF, LV_LABEL_LONG_DOT);
+        draw_apps();
     }
-    if (model.show_status) scrolling_status_label(root, model.status, 110, 136, 205, 12);
+    if (model.show_status) scrolling_status_label(root, model.status, 8, 136, 304, 12);
     draw_shortcuts();
+}
+
+void CatalogDisplayPage::render_row_description(lv_obj_t *root, const appstore::StoreApp &app,
+                                                int x, int y, int width)
+{
+    std::string text = app.description;
+    for (char &ch : text) if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+    const std::string key = app.id + text;
+    description_marquee_.select(key, lv_tick_get());
+    if (text.empty()) return;
+    horizontal_label(root, text, x, y, width, 13, store_font(text, 10),
+                     description_marquee_, key);
 }
 
 void CatalogDisplayPage::render_text_entry(const PageRenderContext &context,
@@ -424,7 +438,12 @@ void AppDetailPage::render(const PageRenderContext &context, const AppDetailView
     lv_obj_set_style_text_align(author, LV_TEXT_ALIGN_RIGHT, 0);
 
     text("State", 10, 24, 48, 12, blue);
-    text(model.state, 60, 24, 96, 12, 0xFFFFFF);
+    if (model.app.package_flag.empty()) {
+        text(model.state, 60, 24, 96, 12, 0xFFFFFF);
+    } else {
+        const auto color = model.app.package_flag == "Download failed" ? 0xFF8A85 : 0xFFD178;
+        text(model.app.package_flag, 60, 25, 96, 10, color);
+    }
     text("Size", 160, 24, 48, 12, blue);
     text(model.app.size, 210, 24, 105, 12, 0xFFFFFF);
     text("Updated", 10, 41, 48, 10, blue);

@@ -101,7 +101,15 @@ esac
 )",0755);
     text(root/"bin/dpkg-query", R"(#!/bin/sh
 set -eu
+printf 'query\n' >> "$M5APPSTORE_CACHE_DIR/package-query-count"
 if [ "$1" = -L ]; then [ "${FAKE_FILES_FAIL:-0}" = 0 ] || exit 2; printf '/usr/bin/demo-package\n/usr/share/APPLaunch/applications/demo.desktop\n'; exit; fi
+case "$2" in *'${Package}'*)
+case "${FAKE_DPKG_MODE:-absent}" in
+installed) printf 'demo-package\t%s\t%s\n' "${FAKE_STATUS:-ii }" "${FAKE_VERSION:-1.2.0}";;
+un) printf 'demo-package\tun \t0.1.0\n';;
+error) exit 2;;
+esac
+exit 0;; esac
 case "${FAKE_DPKG_MODE:-absent}" in installed) printf '%s\t%s\n' "${FAKE_STATUS:-ii }" "${FAKE_VERSION:-1.2.0}";; un) printf 'un \t0.1.0\n';; error) echo 'database error' >&2;exit 2;; *) echo 'no packages found matching' >&2;exit 1;; esac
 )",0755);
     text(root/"bin/dpkg-deb", R"(#!/bin/sh
@@ -118,7 +126,11 @@ static void registry_cases() {
     CHECK(call({"--set-region","moon"}).rc!=0); CHECK(call({"--set-region","CN"}).rc==0);
     CHECK(has(call({"--registry-config"}),"CONFIG\tCN\tCN\t1")); CHECK(call({"--set-region","default"}).rc==0);
     Result s=call({"--sync"}); CHECK(s.rc==0&&has(s,"SYNC\t1\t0\t0\t2"));
-    Result sum=call({"--summary"}); CHECK(has(sum,"META\t1\t2 apps/1 registries")); CHECK(has(sum,"CAT\tUtilities")); CHECK(has(sum,"CAT\tInstalled"));
+    fs::remove(root/"cache/package-query-count");
+    Result sum=call({"--summary"});
+    { std::ifstream queries(root/"cache/package-query-count"); std::string row; int count=0;
+      while (std::getline(queries,row)) ++count; CHECK(count==1); }
+ CHECK(has(sum,"META\t1\t2 apps/1 registries")); CHECK(has(sum,"CAT\tUtilities")); CHECK(has(sum,"CAT\tInstalled"));
     CHECK(has(sum,"APP\tapp-id\tDemo Local\t1.2.0\tUtilities")); CHECK(has(sum,"\tTester\thttps://example.invalid/source\t"));
     CHECK(has(sum,"Localized summary\\nFull detailed description"));
     CHECK(has(sum,"\tdemo-package\t0"));

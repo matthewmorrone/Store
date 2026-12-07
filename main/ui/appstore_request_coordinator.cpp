@@ -27,6 +27,7 @@ void AppStoreRequestCoordinator::log(const std::string &message) const
 void AppStoreRequestCoordinator::request_summary(SummaryPurpose purpose)
 {
     if (dependencies_.exit_requested && dependencies_.exit_requested()) return;
+    session_.catalog_loading = true;
     const appstore::SortRule rule = session_.catalog.sort_rule();
     const TaskStartResult started = tasks_.request_summary(rule, dependencies_.load_summary,
                                                            purpose);
@@ -35,6 +36,7 @@ void AppStoreRequestCoordinator::request_summary(SummaryPurpose purpose)
         return;
     }
     if (started == TaskStartResult::Failed) {
+        session_.catalog_loading = false;
         session_.status.value() = "Unable to refresh app list";
         if (purpose == SummaryPurpose::StartupCatalog) {
             session_.sync.startup_active = false;
@@ -54,6 +56,7 @@ bool AppStoreRequestCoordinator::poll_summary()
     if (!tasks_.take_summary(request, summary, &deferred)) return false;
     log("summary refresh completed apps=" + std::to_string(summary.apps.size()) +
         " categories=" + std::to_string(summary.categories.size()));
+    session_.catalog_loading = false;
     catalog_.apply_summary(summary);
     if (request.purpose == SummaryPurpose::StartupCatalog) {
         session_.sync.startup_active = false;

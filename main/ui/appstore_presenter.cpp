@@ -15,9 +15,6 @@
 namespace appstore_ui {
 namespace {
 
-constexpr int kHomeIconX = 39;
-constexpr int kHomeIconY = 65;
-constexpr int kHomeIconSize = 60;
 constexpr uint32_t kStatusVisibleMs = 6000;
 
 lv_obj_t *label(lv_obj_t *parent, const std::string &text, int x, int y, int w, int h,
@@ -119,32 +116,77 @@ void AppStorePresenter::draw_category_selector(lv_obj_t *root)
     if (!images_.draw_packaged(root, "store_arrow_left.png", 14, 27))
         strong_label(root, "<", 14, 24, 14, 18, store_font("", 20), 0xFF6A3D);
     const std::string category = appstore::upper_ascii(session_.catalog.current_category_name());
-    lv_obj_t *name = label(root, category, 28, 24, 86, 20,
+    lv_obj_t *name = label(root, category, 28, 24, 204, 20,
                           store_font(category, 14, true), 0xFFFFFF,
-                          LV_LABEL_LONG_SCROLL_CIRCULAR);
+                          LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
-    if (!images_.draw_packaged(root, "store_arrow_right.png", 116, 27))
-        strong_label(root, ">", 116, 24, 14, 18, store_font("", 20), 0xFF6A3D);
+    if (!images_.draw_packaged(root, "store_arrow_right.png", 238, 27))
+        strong_label(root, ">", 238, 24, 14, 18, store_font("", 20), 0xFF6A3D);
 }
 
-void AppStorePresenter::draw_home_icon_panel(lv_obj_t *root,
-                                              const appstore::StoreApp *app)
+void AppStorePresenter::draw_catalog_list(lv_obj_t *root)
 {
-    const int arrow_x = kHomeIconX + (kHomeIconSize - 14) / 2;
-    if (!images_.draw_packaged(root, "store_arrow_up.png", arrow_x, 48))
-        center_strong_label(root, "^", kHomeIconX + 16, 46, 28, 18,
-                            &lv_font_montserrat_20, 0xFF6A3D);
-    if (!app) {
-        center_strong_label(root, "-", kHomeIconX + 22, kHomeIconY + 24, 24, 22,
-                            &lv_font_montserrat_20, 0x9A9A9A);
-    } else if (!images_.draw_app_icon(root, session_.app_dir, *app)) {
-        center_strong_label(root, app_initial(*app), kHomeIconX, kHomeIconY + 21,
-                            kHomeIconSize, 28, &lv_font_montserrat_20,
-                            app->installed ? 0x52D05D : 0xFFFFFF);
+    const auto &visible = session_.catalog.visible();
+    const auto &apps = session_.catalog.apps();
+    const int selected = session_.catalog.selected_index();
+    const std::string category = session_.catalog.current_category_name();
+    const bool show_categories = category == "All" || category == "Recommended";
+    constexpr int rows = 4;
+    const int first = (selected / rows) * rows;
+    int y = 46;
+    for (int row = 0; row < rows && first + row < static_cast<int>(visible.size()); ++row) {
+        const auto &app = apps[visible[first + row]];
+        const bool focused = first + row == selected;
+        const bool expanded = focused && !app.description.empty();
+        const int row_height = expanded ? 34 : 18;
+        const int icon_size = expanded ? 28 : 16;
+        const int icon_y = y + (expanded ? 3 : 1);
+        const int icon_end = expanded ? 48 : 42;
+        const bool flagged = !app.package_flag.empty();
+        const int name_x = icon_end + (app.installed ? 14 : 0) + (flagged ? 14 : 0);
+        if (focused) box(root, 8, y, 304, row_height,
+                         app.installed ? 0x123C2A : 0x17434B,
+                         app.installed ? 0x62D892 : 0x45BCC7, 1, 4);
+        if (app.installed) {
+            static const lv_point_precise_t points[] = {{0, 5}, {3, 8}, {10, 0}};
+            lv_obj_t *check = lv_line_create(root);
+            lv_obj_remove_style_all(check);
+            lv_line_set_points(check, points, 3);
+            lv_obj_set_pos(check, icon_end, y + 4);
+            lv_obj_set_style_line_color(check, lv_color_hex(0x82E6A1), 0);
+            lv_obj_set_style_line_width(check, 2, 0);
+            lv_obj_set_style_line_rounded(check, true, 0);
+        }
+        if (flagged) {
+            const auto color = app.package_flag == "Download failed" ? 0xFF8A85 : 0xFFD178;
+            strong_label(root, "!", name_x - 13, y + 1, 12, 17, &lv_font_montserrat_12, color);
+        }
+        if (!images_.draw_app_icon(root, session_.app_dir, app, 12, icon_y, icon_size)) {
+            box(root, 12, icon_y, icon_size, icon_size, 0x253840, 0x253840, 0, 4);
+            center_strong_label(root, app_initial(app), 12, icon_y + 1, icon_size, 16,
+                                &lv_font_montserrat_12, 0xFFFFFF);
+        }
+        int name_width = 304 - name_x;
+        if (show_categories && !app.category.empty()) {
+            const lv_font_t *font = store_font(app.category, 10);
+            lv_obj_t *category_label = label(root, app.category, 200, y + (expanded ? 4 : 2), 104, 14,
+                                             font, focused ? 0xB5DDE3 : 0x8FAAAF,
+                                             LV_LABEL_LONG_DOT);
+            lv_obj_set_width(category_label, LV_SIZE_CONTENT);
+            lv_obj_update_layout(category_label);
+            const int width = std::min(104, static_cast<int>(lv_obj_get_width(category_label)) + 4);
+            name_width -= width + 8;
+            lv_obj_set_width(category_label, width);
+            lv_obj_set_x(category_label, 304 - width);
+            lv_obj_set_style_text_align(category_label, LV_TEXT_ALIGN_RIGHT, 0);
+        }
+        label(root, app.name, name_x, y + 1, name_width, 18,
+              store_font(app.name, focused ? 14 : 12, focused),
+              app.installed ? (focused ? 0xB5F4C9 : 0x82D99C) : (focused ? 0xFFFFFF : 0xD5E1E5),
+              LV_LABEL_LONG_DOT);
+        if (expanded) catalog_page_.render_row_description(root, app, name_x, y + 20, 304 - name_x);
+        y += row_height;
     }
-    if (!images_.draw_packaged(root, "store_arrow_down.png", arrow_x, 136))
-        center_strong_label(root, "v", kHomeIconX + 16, 134, 28, 18,
-                            &lv_font_montserrat_20, 0xFF6A3D);
 }
 
 bool AppStorePresenter::draw_detail_background(lv_obj_t *root,
@@ -168,7 +210,7 @@ void AppStorePresenter::render(Screen screen, bool registry_operation_running)
             catalog_page_.render(
                 context(catalog_page_), view_models_.catalog(lv_tick_get(), kStatusVisibleMs),
                 [this, root]() { draw_category_selector(root); },
-                [this, root]() { draw_home_icon_panel(root, session_.catalog.selected_app()); },
+                [this, root]() { draw_catalog_list(root); },
                 [this, root]() {
                     AppStoreShortcutBar::render_catalog(
                         root, session_.catalog.selected_app());

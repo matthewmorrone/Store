@@ -38,6 +38,7 @@ struct StoreApp {
     bool installable = false;
     std::string package;
     int screenshot_count = -1;
+    std::string package_flag;
 };
 
 struct RegistryEntry {

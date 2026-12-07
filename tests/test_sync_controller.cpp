@@ -86,6 +86,9 @@ int main()
         worker_done.wait(lock, [&]() { return finished >= expected; });
     };
 
+    controller.initialize_startup("https://example.invalid/registry.json", false);
+    assert(session.screen == Screen::Home && !session.sync.startup_active);
+    assert(backend_calls == 0);
     controller.initialize_startup("https://registry.example");
     assert(session.screen == Screen::StartupSync && session.sync.startup_active);
     controller.start(false, 100);

@@ -84,7 +84,9 @@ CatalogDisplayViewModel AppStoreViewModelFactory::catalog(
     CatalogDisplayViewModel model;
     model.selected_index = session_.catalog.selected_index();
     model.app_count = static_cast<int>(session_.catalog.visible().size());
-    model.show_empty = session_.catalog.visible().empty();
+    model.show_loading = session_.catalog.visible().empty() &&
+        (session_.catalog_loading || session_.sync.startup_active);
+    model.show_empty = session_.catalog.visible().empty() && !model.show_loading;
     model.show_status = session_.status.visible(now, status_visible_ms);
     model.status = session_.status.value();
     model.total_count = static_cast<int>(session_.catalog.apps().size());
