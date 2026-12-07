@@ -35,7 +35,7 @@ int main()
     assert(!result.plan);
     assert(result.summary && result.status_timeout && result.screenshot_overlay);
     assert(!result.top_status && result.any());
-    assert(renders == 5);
+    assert(renders == 1);
     assert(calls == std::vector<std::string>({
         "battery", "region", "registry-refresh", "registry-operation", "plan",
         "summary", "status", "top-status", "screenshot"}));

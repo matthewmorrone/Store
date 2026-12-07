@@ -94,7 +94,9 @@ int main()
 
     session.screen = Screen::StartupSync;
     session.sync.startup_active = true;
+    session.catalog_loading = false;
     requests.request_summary(SummaryPurpose::Regular);
+    assert(session.catalog_loading);
     requests.request_summary(SummaryPurpose::StartupCatalog);
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -110,6 +112,7 @@ int main()
     wait_for(2);
     assert(requests.poll_summary());
     assert(session.screen == Screen::Home && !session.sync.startup_active);
+    assert(!session.catalog_loading);
     assert(session.catalog.apps().size() == 1);
     assert(session.catalog.apps()[0].id == "demo");
 

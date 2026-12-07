@@ -54,6 +54,12 @@ int main()
     ShareCodeState share_code;
     AppStoreViewModelFactory factory(session, package_job, share_code);
 
+    auto initial = factory.catalog(100, 6000);
+    assert(initial.show_loading && !initial.show_empty);
+    session.catalog_loading = false;
+    auto empty = factory.catalog(100, 6000);
+    assert(!empty.show_loading && empty.show_empty && empty.empty_message == "No apps");
+    session.catalog_loading = true;
     session.catalog.apps().resize(7);
     for (int i = 0; i < 7; ++i) {
         session.catalog.apps()[i].name = "App " + std::to_string(i);
@@ -62,6 +68,8 @@ int main()
     session.catalog.selected_index() = 0;
     auto catalog = factory.catalog(100, 6000);
     assert(catalog.name == "App 0");
+    assert(!catalog.show_loading);
+    session.catalog_loading = false;
     assert(catalog.app_count == 7 && catalog.total_count == 7);
 
     auto &app = session.catalog.apps()[0];
